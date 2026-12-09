@@ -78,10 +78,6 @@ SMARTS_LIBRARY = {
         "c1cccs1",
     ],
 
-    # Exact C2/C3/C4 spacer flags are assigned by
-    # classify_exact_alkyl_spacer() below.  They remain in the feature table
-    # with their historical column names, but are intentionally not defined
-    # by nested SMARTS such as CCP/CCCP/CCCCP.
     "C2 alkyl spacer": [
     ],
     "C3 alkyl spacer": [
@@ -136,7 +132,6 @@ EXACT_SPACER_FEATURES = {
 
 
 def _phosphonic_anchor_p_indices(mol):
-    """Return P atoms belonging to the phosphonic acid/phosphonate motif."""
     if mol is None:
         return []
 
@@ -153,19 +148,6 @@ def _phosphonic_anchor_p_indices(mol):
 
 
 def _shortest_alkyl_path_from_p_to_ring(mol, p_idx):
-    """Count non-ring carbon atoms between one anchor P and the nearest ring.
-
-    The terminal ring atom is treated as the core-connection atom and is not
-    included in the spacer length.  A valid alkyl spacer path must therefore
-    have the form P-(aliphatic C)n-(ring atom).  Paths containing O, N, S or a
-    ring atom inside the linker are not labelled as an alkyl spacer.
-
-    Returns
-    -------
-    int or None
-        0 for direct P-ring attachment, a positive integer for an exact alkyl
-        spacer length, or None when no valid P-to-ring alkyl path exists.
-    """
     ring_indices = [
         atom.GetIdx()
         for atom in mol.GetAtoms()
@@ -194,8 +176,6 @@ def _shortest_alkyl_path_from_p_to_ring(mol, p_idx):
         ):
             continue
 
-        # Sort primarily by graph distance.  The second key makes selection
-        # deterministic if symmetry produces several equally short paths.
         candidates.append((len(path), len(linker_indices), path))
 
     if not candidates:
@@ -206,14 +186,6 @@ def _shortest_alkyl_path_from_p_to_ring(mol, p_idx):
 
 
 def classify_exact_alkyl_spacer(mol):
-    """Classify the exact anchor-to-core alkyl spacer length.
-
-    Every phosphonic-acid/phosphonate P atom is evaluated independently.  A
-    molecule is assigned an exact Cn class only when all resolvable anchors
-    give the same P-(aliphatic C)n-(ring atom) length.  Molecules with
-    different lengths at different anchors are marked ambiguous and are not
-    counted in any exact C2/C3/C4 column.
-    """
     p_indices = _phosphonic_anchor_p_indices(mol)
     if not p_indices:
         return {
@@ -440,7 +412,6 @@ def assign_high_low_groups(unique_features):
 
 
 def audit_exact_spacer_features(unique_features):
-    """Validate exclusivity and write molecule-level and grouped audits."""
     spacer_cols = list(EXACT_SPACER_FEATURES.values())
     missing = [col for col in spacer_cols if col not in unique_features.columns]
     if missing:
