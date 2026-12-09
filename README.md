@@ -15,11 +15,11 @@ The current `data/processed/sam_clean.csv` contains:
 
 | Item | Count |
 |---|---:|
-| Experimental records | 541 |
-| SAM groups | 130 |
-| Training set | 382 |
-| Validation set | 80 |
-| Test set | 79 |
+| Experimental records | 528 |
+| SAM groups | 128 |
+| Training set | 370 |
+| Validation set | 78 |
+| Test set | 80 |
 | RDKit descriptors | 217 |
 | Morgan fingerprint bits | 1024 |
 | Numerical process features | 13 |
