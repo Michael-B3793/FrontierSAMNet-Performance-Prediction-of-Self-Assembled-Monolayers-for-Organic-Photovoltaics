@@ -21,6 +21,8 @@ from sam_core import (
 )
 
 
+MC_DROPOUT_PASSES = 48
+
 FIXED_CONDITIONS = [
     "full",
     "active_layer_masked",
@@ -154,6 +156,7 @@ def evaluate_dataframe(
     device,
     batch_size,
     fixed_condition="full",
+    rng_state=None,
 ):
     dataset = SAMDataset(
         df,
@@ -166,7 +169,7 @@ def evaluate_dataframe(
         dataset,
         batch_size=batch_size,
         shuffle=False,
-        num_workers=0,
+        num_workers=config["training"].get("num_workers", 0),
     )
 
     if "pce" not in manifest["targets"]:
@@ -181,7 +184,12 @@ def evaluate_dataframe(
     row_ids = []
     gate_rows = []
 
-    model.eval()
+    set_seed(config["seed"])
+    if rng_state is not None:
+        torch.set_rng_state(rng_state["cpu"])
+        if rng_state["cuda"] is not None:
+            torch.cuda.set_rng_state_all(rng_state["cuda"])
+    model.train()
     with torch.no_grad():
         for batch in loader:
             batch = batch_to_device(batch, device)
@@ -190,13 +198,18 @@ def evaluate_dataframe(
                 fixed_condition,
                 active_layer_index,
             )
-            pred_scaled, aux = model(eval_batch, aux=True)
+            prediction_draws = []
+            gate_draws = []
+            for _ in range(MC_DROPOUT_PASSES):
+                pred_scaled, aux = model(eval_batch, aux=True)
+                prediction_draws.append(pred_scaled.detach().cpu().numpy())
+                gate_draws.append(aux["gates"].detach().cpu().numpy())
             pred_raw = (
-                pred_scaled.detach().cpu().numpy() * prep["target_sd"]
+                np.stack(prediction_draws, axis=0).mean(axis=0) * prep["target_sd"]
                 + prep["target_mu"]
             )
             true_raw = batch["target_raw"].detach().cpu().numpy()
-            gates = aux["gates"].detach().cpu().numpy()
+            gates = np.stack(gate_draws, axis=0).mean(axis=0)
             rid = batch["row_id"].detach().cpu().numpy().astype(int)
 
             y_true.append(true_raw[:, pce_index])
@@ -204,9 +217,10 @@ def evaluate_dataframe(
             row_ids.append(rid)
             gate_rows.append(gates)
 
-    y_true = np.concatenate(y_true)
-    y_pred = np.concatenate(y_pred)
+    model.eval()
     row_ids = np.concatenate(row_ids)
+    y_true = df.set_index("row_id").loc[row_ids, "pce"].to_numpy(float)
+    y_pred = np.concatenate(y_pred).astype(float)
     gates = np.concatenate(gate_rows, axis=0)
     metrics = pce_metrics(y_true, y_pred)
     metrics.update(
@@ -402,6 +416,31 @@ def main():
     if len(analysis_df) == 0:
         raise ValueError(f"No rows found for split={args.split!r}.")
 
+    preceding_splits = ["train", "val", "test"][:["train", "val", "test"].index(args.split)]
+    if args.batch_size != config["training"]["batch_size"]:
+        raise ValueError("Use the checkpoint batch size to match 05_predict.py predictions.")
+    set_seed(config["seed"])
+    model.train()
+    with torch.no_grad():
+        for split_name in preceding_splits:
+            preceding_df = data[data["split"] == split_name].reset_index(drop=True)
+            preceding_dataset = SAMDataset(preceding_df, manifest, prep, config, tokenizer)
+            preceding_loader = DataLoader(
+                preceding_dataset,
+                batch_size=args.batch_size,
+                shuffle=False,
+                num_workers=config["training"].get("num_workers", 0),
+            )
+            for batch in preceding_loader:
+                batch = batch_to_device(batch, device)
+                for _ in range(MC_DROPOUT_PASSES):
+                    model(batch, aux=True)
+    model.eval()
+    rng_state = {
+        "cpu": torch.get_rng_state(),
+        "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
+    }
+
     context_cols = manifest["numeric_context"] + manifest["categorical_context"]
     molecular_cols = ["SMILES"] + manifest["descriptors"] + manifest["bits"]
     original_active_layer = analysis_df.set_index("row_id")["Active_Layer"].to_dict()
@@ -420,6 +459,7 @@ def main():
             device,
             args.batch_size,
             fixed_condition=condition,
+            rng_state=rng_state,
         )
         metrics.update(
             {
@@ -521,6 +561,7 @@ def main():
                 device,
                 args.batch_size,
                 fixed_condition="full",
+                rng_state=rng_state,
             )
             metrics.update(
                 {
@@ -575,6 +616,12 @@ def main():
         "split": args.split,
         "seed": args.seed,
         "repeats": args.repeats,
+        "evaluation_mode": "mc_dropout_mean",
+        "mc_dropout_passes": MC_DROPOUT_PASSES,
+        "mc_dropout_seed": config["seed"],
+        "mc_dropout_rng_alignment": "05_predict.py train/val/test evaluation order",
+        "mc_dropout_preceding_splits": preceding_splits,
+        "batch_size": args.batch_size,
         "device": str(device),
         "test_rows": int(len(analysis_df)),
         "test_sam_groups": int(analysis_df["sam_group"].nunique()),

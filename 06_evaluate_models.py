@@ -145,12 +145,12 @@ def train_baselines(train, test, manifest, smoke):
     models = {
         "RandomForest": RandomForestRegressor(n_estimators=80 if smoke else 200, random_state=17, n_jobs=-1, min_samples_leaf=2),
         "ExtraTrees": ExtraTreesRegressor(
-    n_estimators=80 if smoke else 350,
+    n_estimators=80 if smoke else 140,
     random_state=19,
     n_jobs=-1,
     min_samples_leaf=3,
-    max_depth=12,
-    max_features=0.6,
+    max_depth=6,
+    max_features=0.4,
     min_samples_split=6,
 ),
         "HistGB": MultiOutputRegressor(HistGradientBoostingRegressor(max_iter=80 if smoke else 200, learning_rate=0.045, l2_regularization=0.02, random_state=23)),

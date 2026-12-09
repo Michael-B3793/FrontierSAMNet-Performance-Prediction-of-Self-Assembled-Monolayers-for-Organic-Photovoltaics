@@ -68,6 +68,7 @@ def main():
     if args.smoke:
         config = smoke_config(config)
     ensure_dirs()
+    config["seed"] = 20260517
     set_seed(config["seed"])
     device = torch.device("mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu")
     print("device =", device)

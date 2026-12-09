@@ -1,5 +1,5 @@
 {
-  "seed": 20260517,
+  "seed": 42,
   "input_file": "con_data.xlsx",
   "sheet_name": "Sheet1",
   "target_columns": {
@@ -20,8 +20,8 @@
     "max_molecules": 200000,
     "urls": [
       "https://deepchemdata.s3-us-west-1.amazonaws.com/datasets/qm9.csv",
-      "https://deepchemdata.s3-us-west-1.amazonaws.com/datasets/bbbp.csv",
-      "https://deepchemdata.s3-us-west-1.amazonaws.com/datasets/hiv.csv"
+      "https://deepchemdata.s3-us-west-1.amazonaws.com/datasets/BBBP.csv",
+      "https://deepchemdata.s3-us-west-1.amazonaws.com/datasets/HIV.csv"
     ]
   },
   "model": {
