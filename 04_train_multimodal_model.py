@@ -40,7 +40,7 @@ def smoke_config(config):
     return d
 
 
-def build_prep(train, manifest):
+def build_prep(train, manifest, category_df):
     desc = (
         train[manifest["descriptors"]].to_numpy(np.float64)
         if manifest["descriptors"]
@@ -72,7 +72,7 @@ def build_prep(train, manifest):
         "num_sd": num_sd,
         "target_mu": target_mu,
         "target_sd": target_sd,
-        "cat_maps": make_category_maps(train, manifest["categorical_context"]),
+        "cat_maps": make_category_maps(category_df, manifest["categorical_context"]),
     }
 
 
@@ -132,7 +132,7 @@ def main():
     train = df[df["split"] == "train"].reset_index(drop=True)
     val = df[df["split"] == "val"].reset_index(drop=True)
 
-    prep = build_prep(train, manifest)
+    prep = build_prep(train, manifest, df)
     save_json(prep_to_json(prep), "models/preprocessor.json")
 
     if Path("models/smiles_tokenizer.json").exists():
